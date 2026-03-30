@@ -1,0 +1,210 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: groups
+    // Document ID: auto-generated
+    // Fields:
+    //   - name: string (required, max 100 chars) - Name of the group
+    //   - members: list (required, max 50 items) - List of user IDs in the group
+    //   - createdBy: string (required, immutable) - User ID of the creator
+    //   - createdAt: timestamp (required, immutable) - Creation timestamp
+    //
+    // Collection: tasks
+    // Document ID: auto-generated
+    // Fields:
+    //   - title: string (required, max 200 chars) - Title of the task
+    //   - description: string (optional, max 1000 chars) - Detailed description
+    //   - status: string (required, 'pending', 'in-progress', 'completed') - Status
+    //   - priority: string (required, 'low', 'medium', 'high') - Priority
+    //   - dueDate: string (optional, max 50 chars) - Due date
+    //   - groupId: string (required, immutable) - ID of the group
+    //   - assignedTo: string (optional, max 50 chars) - User ID assigned to the task
+    //   - createdBy: string (required, immutable) - User ID of the creator
+    //   - createdAt: timestamp (required, immutable) - Creation timestamp
+    //
+    // Collection: tasks/{taskId}/comments
+    // Document ID: auto-generated
+    // Fields:
+    //   - text: string (required, max 1000 chars) - Comment text
+    //   - createdBy: string (required, immutable) - User ID of the creator
+    //   - createdAt: timestamp (required, immutable) - Creation timestamp
+    //
+    // Collection: notifications
+    // Document ID: auto-generated
+    // Fields:
+    //   - userId: string (required, immutable) - User ID this notification belongs to
+    //   - message: string (required, max 500 chars) - Notification message
+    //   - read: boolean (required) - Whether the notification has been read
+    //   - createdAt: timestamp (required, immutable) - Creation timestamp
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isGroupMember(groupId) {
+      return isAuthenticated() && 
+             exists(/databases/$(database)/documents/groups/$(groupId)) && 
+             request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.members;
+    }
+
+    function isGroupCreator(groupId) {
+      return isAuthenticated() && 
+             exists(/databases/$(database)/documents/groups/$(groupId)) && 
+             request.auth.uid == get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy;
+    }
+
+    function isGroupAdmin(groupId) {
+      return isAuthenticated() && 
+             exists(/databases/$(database)/documents/groups/$(groupId)) && 
+             (('admins' in get(/databases/$(database)/documents/groups/$(groupId)).data && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.admins) || request.auth.uid == get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+    function isValidGroup(data) {
+      return data.keys().hasAll(['name', 'members', 'createdBy', 'createdAt']) &&
+             data.keys().hasOnly(['name', 'members', 'admins', 'memberDetails', 'createdBy', 'createdAt']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.members is list && data.members.size() > 0 && data.members.size() <= 50 &&
+             (!('admins' in data) || data.admins is list) &&
+             (!('memberDetails' in data) || data.memberDetails is list) &&
+             data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 50 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['title', 'status', 'priority', 'groupId', 'createdBy', 'createdAt']) &&
+             data.keys().hasOnly(['title', 'description', 'status', 'priority', 'dueDate', 'groupId', 'assignedTo', 'createdBy', 'createdAt']) &&
+             data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
+             data.status in ['pending', 'in-progress', 'completed'] &&
+             data.priority in ['low', 'medium', 'high'] &&
+             (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 50)) &&
+             data.groupId is string && data.groupId.size() > 0 && data.groupId.size() <= 50 &&
+             (!('assignedTo' in data) || (data.assignedTo is string && data.assignedTo.size() <= 50)) &&
+             data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 50 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['text', 'createdBy', 'createdAt']) &&
+             data.keys().hasOnly(['text', 'createdBy', 'createdAt']) &&
+             data.text is string && data.text.size() > 0 && data.text.size() <= 1000 &&
+             data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 50 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'message', 'read', 'createdAt']) &&
+             data.keys().hasOnly(['userId', 'message', 'read', 'createdAt']) &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() <= 50 &&
+             data.message is string && data.message.size() > 0 && data.message.size() <= 500 &&
+             data.read is bool &&
+             data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+    match /groups/{groupId} {
+      // Any authenticated user can create a group. They must be the creator and in the members list.
+      allow create: if isAuthenticated() && 
+                       isValidGroup(request.resource.data) && 
+                       request.resource.data.createdBy == request.auth.uid &&
+                       request.auth.uid in request.resource.data.members;
+      
+      // Only members can read the group
+      allow read: if isAuthenticated() && request.auth.uid in resource.data.members;
+      
+      // Only members can update the group (e.g., to add members)
+      // They cannot change createdBy or createdAt
+      // Only admins can change members or admins
+      allow update: if isAuthenticated() && 
+                       request.auth.uid in resource.data.members &&
+                       isValidGroup(request.resource.data) &&
+                       request.resource.data.createdBy == resource.data.createdBy &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       (
+                         (request.resource.data.members == resource.data.members &&
+                          request.resource.data.get('admins', []) == resource.data.get('admins', [])) ||
+                         isGroupAdmin(groupId)
+                       );
+                       
+      // Only the creator can delete the group
+      allow delete: if isGroupCreator(groupId);
+    }
+
+    match /tasks/{taskId} {
+      // Any member of the group can create a task in that group
+      allow create: if isAuthenticated() && 
+                       isValidTask(request.resource.data) &&
+                       request.resource.data.createdBy == request.auth.uid &&
+                       isGroupMember(request.resource.data.groupId);
+      
+      // Any member of the group can read tasks in that group
+      allow read: if isAuthenticated() && isGroupMember(resource.data.groupId);
+      
+      // Any member of the group can update tasks in that group
+      // They cannot change groupId, createdBy, or createdAt
+      allow update: if isAuthenticated() && 
+                       isGroupMember(resource.data.groupId) &&
+                       isValidTask(request.resource.data) &&
+                       request.resource.data.groupId == resource.data.groupId &&
+                       request.resource.data.createdBy == resource.data.createdBy &&
+                       request.resource.data.createdAt == resource.data.createdAt;
+                       
+      // Only the creator or an admin can delete tasks in that group
+      allow delete: if isAuthenticated() && 
+                       (resource.data.createdBy == request.auth.uid || isGroupAdmin(resource.data.groupId));
+    }
+
+    match /tasks/{taskId}/comments/{commentId} {
+      // Any member of the group can create a comment
+      allow create: if isAuthenticated() && 
+                       isValidComment(request.resource.data) &&
+                       request.resource.data.createdBy == request.auth.uid &&
+                       isGroupMember(get(/databases/$(database)/documents/tasks/$(taskId)).data.groupId);
+      
+      // Any member of the group can read comments
+      allow read: if isAuthenticated() && 
+                     isGroupMember(get(/databases/$(database)/documents/tasks/$(taskId)).data.groupId);
+      
+      // Only the creator can update or delete their comment
+      allow update: if isAuthenticated() && 
+                       request.auth.uid == resource.data.createdBy &&
+                       isValidComment(request.resource.data) &&
+                       request.resource.data.createdBy == resource.data.createdBy &&
+                       request.resource.data.createdAt == resource.data.createdAt;
+                       
+      allow delete: if isAuthenticated() && request.auth.uid == resource.data.createdBy;
+    }
+
+    match /notifications/{notificationId} {
+      // Any authenticated user can create a notification (e.g., when assigning a task)
+      allow create: if isAuthenticated() && isValidNotification(request.resource.data);
+      
+      // Users can only read their own notifications
+      allow read: if isAuthenticated() && request.auth.uid == resource.data.userId;
+      
+      // Users can only update their own notifications (e.g., to mark as read)
+      allow update: if isAuthenticated() && 
+                       request.auth.uid == resource.data.userId &&
+                       isValidNotification(request.resource.data) &&
+                       request.resource.data.userId == resource.data.userId &&
+                       request.resource.data.createdAt == resource.data.createdAt;
+                       
+      // Users can only delete their own notifications
+      allow delete: if isAuthenticated() && request.auth.uid == resource.data.userId;
+    }
+  }
+}

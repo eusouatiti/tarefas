@@ -1,0 +1,76 @@
+{
+  "entities": {
+    "Group": {
+      "title": "Group",
+      "description": "A group of users sharing tasks.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Name of the group" },
+        "members": { "type": "array", "items": { "type": "string" }, "description": "List of user IDs in the group" },
+        "admins": { "type": "array", "items": { "type": "string" }, "description": "List of admin user IDs in the group" },
+        "memberDetails": { "type": "array", "items": { "type": "object", "properties": { "uid": { "type": "string" }, "name": { "type": "string" }, "photoURL": { "type": "string" } } }, "description": "List of member details" },
+        "createdBy": { "type": "string", "description": "User ID of the creator" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" }
+      },
+      "required": ["name", "members", "createdBy", "createdAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "A task shared within a group.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Title of the task" },
+        "description": { "type": "string", "description": "Detailed description of the task" },
+        "status": { "type": "string", "enum": ["pending", "in-progress", "completed"], "description": "Current status of the task" },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"], "description": "Priority of the task" },
+        "dueDate": { "type": "string", "description": "Due date of the task (ISO string)" },
+        "groupId": { "type": "string", "description": "ID of the group this task belongs to" },
+        "assignedTo": { "type": "string", "description": "User ID assigned to the task" },
+        "createdBy": { "type": "string", "description": "User ID of the creator" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" }
+      },
+      "required": ["title", "status", "priority", "groupId", "createdBy", "createdAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "A comment on a task.",
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "description": "Comment text" },
+        "createdBy": { "type": "string", "description": "User ID of the creator" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" }
+      },
+      "required": ["text", "createdBy", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification for a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "User ID this notification belongs to" },
+        "message": { "type": "string", "description": "Notification message" },
+        "read": { "type": "boolean", "description": "Whether the notification has been read" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" }
+      },
+      "required": ["userId", "message", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/Group" },
+      "description": "Stores group information"
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Stores tasks for groups"
+    },
+    "/tasks/{taskId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Stores comments for a task"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Stores user notifications"
+    }
+  }
+}

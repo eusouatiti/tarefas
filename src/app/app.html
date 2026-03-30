@@ -1,0 +1,633 @@
+<div class="min-h-screen bg-gray-50 text-gray-900 font-sans">
+  <!-- Header -->
+  <header class="bg-white shadow-sm border-b border-gray-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <mat-icon class="text-indigo-600">task_alt</mat-icon>
+        <h1 class="text-xl font-semibold tracking-tight">Gerenciador de Tarefas</h1>
+      </div>
+      
+      @if (taskService.isAuthReady()) {
+        @if (taskService.user()) {
+          <div class="flex items-center gap-4 relative">
+            <button (click)="toggleNotifications()" class="relative p-2 text-gray-400 hover:text-gray-600 transition-colors">
+              <mat-icon>notifications</mat-icon>
+              @if (unreadNotificationsCount() > 0) {
+                <span class="absolute top-1 right-1 flex h-3 w-3 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white">
+                  {{ unreadNotificationsCount() }}
+                </span>
+              }
+            </button>
+            
+            @if (showNotifications()) {
+              <div class="absolute top-12 right-0 w-80 bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden z-50">
+                <div class="p-3 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
+                  <h3 class="text-sm font-semibold text-gray-900">Notificações</h3>
+                  <button (click)="toggleNotifications()" class="text-gray-400 hover:text-gray-600"><mat-icon class="text-sm">close</mat-icon></button>
+                </div>
+                <div class="max-h-96 overflow-y-auto">
+                  @if (taskService.notifications().length === 0) {
+                    <div class="p-4 text-center text-sm text-gray-500">Nenhuma notificação.</div>
+                  } @else {
+                    <ul class="divide-y divide-gray-50">
+                      @for (notif of taskService.notifications(); track notif.id) {
+                        <li class="p-3 hover:bg-gray-50 transition-colors cursor-pointer" tabindex="0" (keyup.enter)="markNotificationRead(notif.id)" [class.bg-indigo-50]="!notif.read" (click)="markNotificationRead(notif.id)">
+                          <p class="text-sm text-gray-800" [class.font-medium]="!notif.read">{{ notif.message }}</p>
+                        </li>
+                      }
+                    </ul>
+                  }
+                </div>
+              </div>
+            }
+
+            <button (click)="openProfileModal()" class="flex items-center gap-2 hover:bg-gray-50 rounded-full p-1 pr-3 transition-colors">
+              @if (taskService.user()?.photoURL) {
+                <img [src]="taskService.user()?.photoURL" alt="Avatar" class="w-8 h-8 rounded-full object-cover border border-gray-200" referrerpolicy="no-referrer">
+              } @else {
+                <div class="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold text-sm">
+                  {{ taskService.user()?.displayName?.charAt(0)?.toUpperCase() || 'U' }}
+                </div>
+              }
+              <span class="text-sm font-medium text-gray-700">{{ taskService.user()?.displayName }}</span>
+            </button>
+            <button (click)="logout()" class="text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors">
+              Sair
+            </button>
+          </div>
+        } @else {
+          <button (click)="login()" class="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors shadow-sm">
+            <mat-icon class="text-sm">login</mat-icon>
+            Entrar com Google
+          </button>
+        }
+      }
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    @if (!taskService.isAuthReady()) {
+      <div class="flex justify-center items-center h-64">
+        <mat-icon class="animate-spin text-indigo-600 text-4xl">refresh</mat-icon>
+      </div>
+    } @else if (!taskService.user()) {
+      <div class="text-center py-20">
+        <mat-icon class="text-6xl text-gray-300 mb-4">group_work</mat-icon>
+        <h2 class="text-2xl font-semibold text-gray-900 mb-2">Bem-vindo ao Gerenciador de Tarefas</h2>
+        <p class="text-gray-500 max-w-md mx-auto mb-8">Faça login para criar grupos, convidar amigos e gerenciar tarefas em conjunto.</p>
+        <button (click)="login()" class="inline-flex items-center gap-2 px-6 py-3 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-colors shadow-sm">
+          Começar agora
+        </button>
+      </div>
+    } @else {
+      <div class="grid grid-cols-1 lg:grid-cols-4 gap-8">
+        
+        <!-- Sidebar: Groups -->
+        <div class="lg:col-span-1 space-y-6">
+          <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4">
+            <h3 class="text-sm font-semibold text-gray-900 uppercase tracking-wider mb-4">Meus Grupos</h3>
+            
+            <div class="space-y-2 mb-6">
+              @for (group of taskService.groups(); track group.id) {
+                <button 
+                  (click)="selectGroup(group)"
+                  [class.bg-indigo-50]="selectedGroup()?.id === group.id"
+                  [class.text-indigo-700]="selectedGroup()?.id === group.id"
+                  [class.border-indigo-200]="selectedGroup()?.id === group.id"
+                  class="w-full text-left px-4 py-3 rounded-xl border border-transparent hover:bg-gray-50 transition-colors flex items-center justify-between group">
+                  <span class="font-medium truncate">{{ group.name }}</span>
+                  <mat-icon class="text-gray-400 group-hover:text-gray-600 text-sm" [class.text-indigo-500]="selectedGroup()?.id === group.id">chevron_right</mat-icon>
+                </button>
+              } @empty {
+                <p class="text-sm text-gray-500 italic px-2">Nenhum grupo encontrado.</p>
+              }
+            </div>
+
+            <div class="space-y-4 pt-4 border-t border-gray-100">
+              <div>
+                <label for="newGroupName" class="block text-xs font-medium text-gray-700 mb-1">Criar novo grupo</label>
+                <div class="flex gap-2">
+                  <input id="newGroupName" type="text" [ngModel]="newGroupName()" (ngModelChange)="newGroupName.set($event); newGroupError.set('')" placeholder="Nome do grupo" class="flex-1 min-w-0 block w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500" [class.border-red-500]="newGroupError()">
+                  <button (click)="createGroup()" class="inline-flex items-center justify-center px-3 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700">
+                    <mat-icon class="text-sm">add</mat-icon>
+                  </button>
+                </div>
+                @if (newGroupError()) {
+                  <p class="mt-1 text-xs text-red-600">{{ newGroupError() }}</p>
+                }
+              </div>
+              
+              <div>
+                <label for="joinGroupId" class="block text-xs font-medium text-gray-700 mb-1">Entrar em um grupo</label>
+                <div class="flex gap-2">
+                  <input id="joinGroupId" type="text" [ngModel]="joinGroupId()" (ngModelChange)="joinGroupId.set($event)" placeholder="ID do grupo" class="flex-1 min-w-0 block w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500">
+                  <button (click)="joinGroup()" [disabled]="!joinGroupId().trim()" class="inline-flex items-center justify-center px-3 py-2 border border-transparent text-sm font-medium rounded-lg text-indigo-700 bg-indigo-100 hover:bg-indigo-200 disabled:opacity-50 disabled:cursor-not-allowed">
+                    <mat-icon class="text-sm">group_add</mat-icon>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Main Content: Tasks -->
+        <div class="lg:col-span-3">
+          @if (selectedGroup()) {
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+              <div class="p-6 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 class="text-2xl font-bold text-gray-900">{{ selectedGroup()?.name }}</h2>
+                  <p class="text-sm text-gray-500 mt-1">ID para convite: <code class="bg-gray-100 px-2 py-0.5 rounded text-xs font-mono text-gray-800 select-all">{{ selectedGroup()?.id }}</code></p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button (click)="showMembersModal.set(true)" class="flex items-center gap-2 text-sm text-gray-600 bg-gray-50 hover:bg-gray-100 transition-colors px-3 py-1.5 rounded-full border border-gray-200 cursor-pointer">
+                    <mat-icon class="text-sm">group</mat-icon>
+                    <span>{{ selectedGroup()?.members?.length }} membros</span>
+                  </button>
+                  @if (isAdmin()) {
+                    <button (click)="showDeleteGroupModal.set(true)" class="flex items-center gap-2 text-sm text-red-600 bg-red-50 hover:bg-red-100 transition-colors px-3 py-1.5 rounded-full border border-red-200 cursor-pointer" title="Excluir Grupo">
+                      <mat-icon class="text-sm">delete</mat-icon>
+                    </button>
+                  }
+                </div>
+              </div>
+
+              <!-- View Mode Tabs -->
+              <div class="px-6 py-3 bg-gray-50 border-b border-gray-200 flex gap-2">
+                <button (click)="viewMode.set('list')" [class.bg-white]="viewMode() === 'list'" [class.shadow]="viewMode() === 'list'" [class.text-indigo-600]="viewMode() === 'list'" [class.text-gray-600]="viewMode() !== 'list'" class="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors hover:bg-white hover:text-indigo-600">
+                  <mat-icon class="text-sm">list</mat-icon> Lista
+                </button>
+                <button (click)="viewMode.set('kanban')" [class.bg-white]="viewMode() === 'kanban'" [class.shadow]="viewMode() === 'kanban'" [class.text-indigo-600]="viewMode() === 'kanban'" [class.text-gray-600]="viewMode() !== 'kanban'" class="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors hover:bg-white hover:text-indigo-600">
+                  <mat-icon class="text-sm">view_kanban</mat-icon> Kanban
+                </button>
+                <button (click)="viewMode.set('calendar')" [class.bg-white]="viewMode() === 'calendar'" [class.shadow]="viewMode() === 'calendar'" [class.text-indigo-600]="viewMode() === 'calendar'" [class.text-gray-600]="viewMode() !== 'calendar'" class="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors hover:bg-white hover:text-indigo-600">
+                  <mat-icon class="text-sm">calendar_month</mat-icon> Calendário
+                </button>
+              </div>
+
+              <!-- Add Task Form -->
+              <div class="p-6 bg-gray-50 border-b border-gray-200">
+                <div class="flex justify-between items-center mb-3">
+                  <h3 class="text-sm font-medium text-gray-900">Adicionar nova tarefa</h3>
+                  <div class="flex items-center gap-2">
+                    <label for="sortBy" class="text-xs text-gray-500">Ordenar por:</label>
+                    <select id="sortBy" [ngModel]="sortBy()" (ngModelChange)="sortBy.set($event)" class="text-xs border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                      <option value="createdAt">Data de Criação</option>
+                      <option value="priority">Prioridade</option>
+                      <option value="dueDate">Data de Entrega</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="space-y-3">
+                  <div>
+                    <input type="text" [ngModel]="newTaskTitle()" (ngModelChange)="newTaskTitle.set($event); newTaskError.set('')" placeholder="O que precisa ser feito?" class="block w-full px-4 py-3 rounded-xl border border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500 shadow-sm" [class.border-red-500]="newTaskError()">
+                    @if (newTaskError()) {
+                      <p class="mt-1 text-xs text-red-600">{{ newTaskError() }}</p>
+                    }
+                  </div>
+                  <div class="flex flex-col sm:flex-row gap-3">
+                    <input type="text" [ngModel]="newTaskDescription()" (ngModelChange)="newTaskDescription.set($event)" placeholder="Descrição (opcional)" class="flex-1 block w-full px-4 py-2 rounded-xl border border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500 shadow-sm">
+                    <select [ngModel]="newTaskPriority()" (ngModelChange)="newTaskPriority.set($event)" class="block w-full sm:w-32 px-4 py-2 rounded-xl border border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500 shadow-sm bg-white">
+                      <option value="low">Baixa</option>
+                      <option value="medium">Média</option>
+                      <option value="high">Alta</option>
+                    </select>
+                    <input type="date" [ngModel]="newTaskDueDate()" (ngModelChange)="newTaskDueDate.set($event)" class="block w-full sm:w-40 px-4 py-2 rounded-xl border border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500 shadow-sm">
+                    <select [ngModel]="newTaskAssignedTo()" (ngModelChange)="newTaskAssignedTo.set($event)" class="block w-full sm:w-48 px-4 py-2 rounded-xl border border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500 shadow-sm bg-white">
+                      <option value="">Sem atribuição</option>
+                      @for (member of selectedGroup()?.memberDetails; track member.uid) {
+                        <option [value]="member.uid">{{ member.name }}</option>
+                      }
+                    </select>
+                    <button (click)="createTask()" class="inline-flex items-center justify-center gap-2 px-6 py-2 border border-transparent text-sm font-medium rounded-xl text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition-colors">
+                      <mat-icon class="text-sm">add_task</mat-icon>
+                      Adicionar
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Task Filters and Tabs (Only for List View) -->
+              @if (viewMode() === 'list') {
+                <div class="px-6 py-4 bg-white border-b border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div class="flex space-x-1 bg-gray-100 p-1 rounded-lg self-start sm:self-auto">
+                    <button (click)="taskTab.set('active')" [class.bg-white]="taskTab() === 'active'" [class.shadow]="taskTab() === 'active'" [class.text-gray-900]="taskTab() === 'active'" [class.text-gray-500]="taskTab() !== 'active'" class="px-4 py-1.5 text-sm font-medium rounded-md transition-colors">
+                      Ativas
+                    </button>
+                    <button (click)="taskTab.set('completed')" [class.bg-white]="taskTab() === 'completed'" [class.shadow]="taskTab() === 'completed'" [class.text-gray-900]="taskTab() === 'completed'" [class.text-gray-500]="taskTab() !== 'completed'" class="px-4 py-1.5 text-sm font-medium rounded-md transition-colors">
+                      Concluídas
+                    </button>
+                  </div>
+
+                  <div class="flex items-center gap-3">
+                    @if (taskTab() === 'active') {
+                      <select [ngModel]="filterStatus()" (ngModelChange)="filterStatus.set($event)" class="text-sm border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        <option value="all">Todos os Status</option>
+                        <option value="pending">Pendentes</option>
+                        <option value="in-progress">Em Andamento</option>
+                      </select>
+                    }
+                    
+                    <select [ngModel]="filterAssignee()" (ngModelChange)="filterAssignee.set($event)" class="text-sm border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                      <option value="all">Todos os Membros</option>
+                      <option value="unassigned">Sem Atribuição</option>
+                      @for (member of selectedGroup()?.memberDetails; track member.uid) {
+                        <option [value]="member.uid">{{ member.name }}</option>
+                      }
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Tasks List -->
+                <div class="p-0">
+                  @if (sortedTasks().length === 0) {
+                    <div class="text-center py-12">
+                      <mat-icon class="text-4xl text-gray-300 mb-2">assignment</mat-icon>
+                      <p class="text-gray-500">Nenhuma tarefa encontrada.</p>
+                    </div>
+                  } @else {
+                    <ul class="divide-y divide-gray-100">
+                      @for (task of sortedTasks(); track task.id) {
+                        <li class="p-6 hover:bg-gray-50 transition-colors flex flex-col gap-4 group">
+                          <div class="flex flex-col sm:flex-row gap-4 sm:items-start justify-between">
+                            <div class="flex gap-4 flex-1">
+                              <!-- Status Checkbox/Icon -->
+                              <button 
+                                (click)="updateTaskStatus(task, task.status === 'completed' ? 'pending' : 'completed')"
+                                class="mt-0.5 flex-shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center transition-colors"
+                                [class.border-gray-300]="task.status === 'pending'"
+                                [class.hover:border-indigo-500]="task.status === 'pending'"
+                                [class.border-amber-400]="task.status === 'in-progress'"
+                                [class.bg-amber-50]="task.status === 'in-progress'"
+                                [class.border-emerald-500]="task.status === 'completed'"
+                                [class.bg-emerald-500]="task.status === 'completed'">
+                                @if (task.status === 'completed') {
+                                  <mat-icon class="text-white text-sm" style="font-size: 16px; width: 16px; height: 16px;">check</mat-icon>
+                                } @else if (task.status === 'in-progress') {
+                                  <mat-icon class="text-amber-500 text-sm" style="font-size: 16px; width: 16px; height: 16px;">more_horiz</mat-icon>
+                                }
+                              </button>
+                              
+                              <div class="flex-1 min-w-0">
+                                <div class="flex items-center gap-2">
+                                  <h4 class="text-base font-medium text-gray-900 truncate" [class.line-through]="task.status === 'completed'" [class.text-gray-400]="task.status === 'completed'">
+                                    {{ task.title }}
+                                  </h4>
+                                  @if (task.priority === 'high') {
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800">Alta</span>
+                                  } @else if (task.priority === 'medium') {
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800">Média</span>
+                                  } @else {
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">Baixa</span>
+                                  }
+                                </div>
+                                @if (task.description) {
+                                  <p class="mt-1 text-sm text-gray-500" [class.line-through]="task.status === 'completed'">{{ task.description }}</p>
+                                }
+                                <div class="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-400">
+                                  <span class="flex items-center gap-1">
+                                    <mat-icon style="font-size: 14px; width: 14px; height: 14px;">person</mat-icon>
+                                    Criado por: {{ task.createdBy === taskService.user()?.uid ? 'Você' : 'Outro membro' }}
+                                  </span>
+                                  @if (task.assignedTo) {
+                                    <span class="flex items-center gap-1 text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">
+                                      <mat-icon style="font-size: 14px; width: 14px; height: 14px;">assignment_ind</mat-icon>
+                                      {{ getAssignedUserName(task.assignedTo) }}
+                                    </span>
+                                  }
+                                  @if (task.dueDate) {
+                                    <span class="flex items-center gap-1 text-gray-500">
+                                      <mat-icon style="font-size: 14px; width: 14px; height: 14px;">event</mat-icon>
+                                      {{ task.dueDate | date:'shortDate' }}
+                                    </span>
+                                  }
+                                </div>
+                              </div>
+                            </div>
+
+                            <!-- Actions -->
+                            <div class="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <button (click)="toggleTaskComments(task.id)" class="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors" title="Comentários">
+                                <mat-icon class="text-sm">chat_bubble_outline</mat-icon>
+                              </button>
+                              @if (task.status === 'pending') {
+                                <button (click)="updateTaskStatus(task, 'in-progress')" class="p-1.5 text-gray-400 hover:text-amber-500 hover:bg-amber-50 rounded-lg transition-colors" title="Marcar em andamento">
+                                  <mat-icon class="text-sm">play_arrow</mat-icon>
+                                </button>
+                              }
+                              <button (click)="deleteTask(task)" class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="Excluir tarefa">
+                                <mat-icon class="text-sm">delete</mat-icon>
+                              </button>
+                            </div>
+                          </div>
+
+                          <!-- Comments Section -->
+                          @if (expandedTaskId() === task.id) {
+                            <div class="mt-4 pl-10 border-t border-gray-100 pt-4">
+                              <h5 class="text-sm font-medium text-gray-900 mb-3">Comentários</h5>
+                              
+                              <div class="space-y-3 mb-4 max-h-60 overflow-y-auto">
+                                @for (comment of taskComments()[task.id]; track comment.id) {
+                                  <div class="bg-gray-50 rounded-lg p-3 text-sm">
+                                    <div class="flex justify-between items-start mb-1">
+                                      <span class="font-medium text-gray-900">{{ getAssignedUserName(comment.createdBy) }}</span>
+                                    </div>
+                                    <p class="text-gray-700">{{ comment.text }}</p>
+                                  </div>
+                                } @empty {
+                                  <p class="text-xs text-gray-500 italic">Nenhum comentário ainda.</p>
+                                }
+                              </div>
+
+                              <div class="flex gap-2">
+                                <input type="text" [ngModel]="newCommentText()[task.id] || ''" (ngModelChange)="updateCommentText(task.id, $event)" placeholder="Escreva um comentário..." class="flex-1 block w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500">
+                                <button (click)="addComment(task.id)" [disabled]="!newCommentText()[task.id]?.trim()" class="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed">
+                                  Enviar
+                                </button>
+                              </div>
+                            </div>
+                          }
+                        </li>
+                      }
+                    </ul>
+                  }
+                </div>
+              }
+
+              <!-- Kanban View -->
+              @if (viewMode() === 'kanban') {
+                <div class="p-6 bg-gray-50 overflow-x-auto">
+                  <div class="flex gap-6 min-w-max">
+                    <!-- Pending Column -->
+                    <div class="w-80 flex flex-col bg-gray-100 rounded-xl p-4" (dragover)="onDragOver($event)" (drop)="onDrop($event, 'pending')">
+                      <h3 class="font-semibold text-gray-700 mb-4 flex items-center justify-between">
+                        Pendentes <span class="bg-gray-200 text-gray-600 px-2 py-0.5 rounded-full text-xs">{{ pendingTasks().length }}</span>
+                      </h3>
+                      <div class="flex flex-col gap-3 flex-1 min-h-[200px]">
+                        @for (task of pendingTasks(); track task.id) {
+                          <div draggable="true" (dragstart)="onDragStart(task)" class="bg-white p-4 rounded-lg shadow-sm border border-gray-200 cursor-grab active:cursor-grabbing hover:border-indigo-300 transition-colors">
+                            <div class="flex justify-between items-start mb-2">
+                              <h4 class="font-medium text-gray-900 text-sm">{{ task.title }}</h4>
+                              @if (task.priority === 'high') {
+                                <span class="w-2 h-2 rounded-full bg-red-500 mt-1.5"></span>
+                              } @else if (task.priority === 'medium') {
+                                <span class="w-2 h-2 rounded-full bg-yellow-500 mt-1.5"></span>
+                              } @else {
+                                <span class="w-2 h-2 rounded-full bg-green-500 mt-1.5"></span>
+                              }
+                            </div>
+                            @if (task.assignedTo) {
+                              <div class="flex items-center gap-1 mt-3 text-xs text-gray-500">
+                                <mat-icon style="font-size: 14px; width: 14px; height: 14px;">person</mat-icon>
+                                {{ getAssignedUserName(task.assignedTo) }}
+                              </div>
+                            }
+                          </div>
+                        }
+                      </div>
+                    </div>
+
+                    <!-- In Progress Column -->
+                    <div class="w-80 flex flex-col bg-amber-50 rounded-xl p-4" (dragover)="onDragOver($event)" (drop)="onDrop($event, 'in-progress')">
+                      <h3 class="font-semibold text-amber-800 mb-4 flex items-center justify-between">
+                        Em Andamento <span class="bg-amber-200 text-amber-800 px-2 py-0.5 rounded-full text-xs">{{ inProgressTasks().length }}</span>
+                      </h3>
+                      <div class="flex flex-col gap-3 flex-1 min-h-[200px]">
+                        @for (task of inProgressTasks(); track task.id) {
+                          <div draggable="true" (dragstart)="onDragStart(task)" class="bg-white p-4 rounded-lg shadow-sm border border-amber-200 cursor-grab active:cursor-grabbing hover:border-amber-400 transition-colors">
+                            <div class="flex justify-between items-start mb-2">
+                              <h4 class="font-medium text-gray-900 text-sm">{{ task.title }}</h4>
+                              @if (task.priority === 'high') {
+                                <span class="w-2 h-2 rounded-full bg-red-500 mt-1.5"></span>
+                              } @else if (task.priority === 'medium') {
+                                <span class="w-2 h-2 rounded-full bg-yellow-500 mt-1.5"></span>
+                              } @else {
+                                <span class="w-2 h-2 rounded-full bg-green-500 mt-1.5"></span>
+                              }
+                            </div>
+                            @if (task.assignedTo) {
+                              <div class="flex items-center gap-1 mt-3 text-xs text-gray-500">
+                                <mat-icon style="font-size: 14px; width: 14px; height: 14px;">person</mat-icon>
+                                {{ getAssignedUserName(task.assignedTo) }}
+                              </div>
+                            }
+                          </div>
+                        }
+                      </div>
+                    </div>
+
+                    <!-- Completed Column -->
+                    <div class="w-80 flex flex-col bg-emerald-50 rounded-xl p-4" (dragover)="onDragOver($event)" (drop)="onDrop($event, 'completed')">
+                      <h3 class="font-semibold text-emerald-800 mb-4 flex items-center justify-between">
+                        Concluídas <span class="bg-emerald-200 text-emerald-800 px-2 py-0.5 rounded-full text-xs">{{ completedTasks().length }}</span>
+                      </h3>
+                      <div class="flex flex-col gap-3 flex-1 min-h-[200px]">
+                        @for (task of completedTasks(); track task.id) {
+                          <div draggable="true" (dragstart)="onDragStart(task)" class="bg-white p-4 rounded-lg shadow-sm border border-emerald-200 cursor-grab active:cursor-grabbing hover:border-emerald-400 transition-colors opacity-75">
+                            <div class="flex justify-between items-start mb-2">
+                              <h4 class="font-medium text-gray-900 text-sm line-through">{{ task.title }}</h4>
+                            </div>
+                            @if (task.assignedTo) {
+                              <div class="flex items-center gap-1 mt-3 text-xs text-gray-500">
+                                <mat-icon style="font-size: 14px; width: 14px; height: 14px;">person</mat-icon>
+                                {{ getAssignedUserName(task.assignedTo) }}
+                              </div>
+                            }
+                          </div>
+                        }
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              }
+
+              <!-- Calendar View -->
+              @if (viewMode() === 'calendar') {
+                <div class="flex flex-col lg:flex-row border-t border-gray-200">
+                  <!-- Agenda Sidebar -->
+                  <div class="w-full lg:w-80 border-r border-gray-200 bg-gray-50 p-6 flex flex-col h-[600px]">
+                    <div class="flex items-center justify-between mb-6">
+                      <h3 class="font-semibold text-gray-900 text-lg">{{ calendarDate() | date:'MMMM yyyy' }}</h3>
+                      <div class="flex gap-1">
+                        <button (click)="prevDay()" class="p-1 hover:bg-gray-200 rounded-lg transition-colors"><mat-icon>chevron_left</mat-icon></button>
+                        <button (click)="today()" class="p-1 px-2 text-sm font-medium hover:bg-gray-200 rounded-lg transition-colors">Hoje</button>
+                        <button (click)="nextDay()" class="p-1 hover:bg-gray-200 rounded-lg transition-colors"><mat-icon>chevron_right</mat-icon></button>
+                      </div>
+                    </div>
+                    
+                    <div class="text-center mb-6">
+                      <div class="text-4xl font-bold text-indigo-600">{{ calendarDate() | date:'dd' }}</div>
+                      <div class="text-gray-500 uppercase tracking-wide text-sm font-medium">{{ calendarDate() | date:'EEEE' }}</div>
+                    </div>
+
+                    <h4 class="font-medium text-gray-900 mb-3 text-sm uppercase tracking-wider">Agenda do Dia</h4>
+                    <div class="flex-1 overflow-y-auto space-y-3 pr-2">
+                      @for (task of calendarTasks(); track task.id) {
+                        <div class="bg-white p-3 rounded-xl shadow-sm border border-gray-200 border-l-4" [class.border-l-indigo-500]="task.status !== 'completed'" [class.border-l-emerald-500]="task.status === 'completed'">
+                          <h5 class="font-medium text-sm text-gray-900" [class.line-through]="task.status === 'completed'">{{ task.title }}</h5>
+                          <div class="flex justify-between items-center mt-2">
+                            <span class="text-xs text-gray-500">{{ getAssignedUserName(task.assignedTo) || 'Sem atribuição' }}</span>
+                            <span class="text-xs font-medium px-2 py-0.5 rounded-full" [class.bg-emerald-100]="task.status === 'completed'" [class.text-emerald-800]="task.status === 'completed'" [class.bg-amber-100]="task.status === 'in-progress'" [class.text-amber-800]="task.status === 'in-progress'" [class.bg-gray-100]="task.status === 'pending'" [class.text-gray-800]="task.status === 'pending'">
+                              {{ task.status === 'completed' ? 'Concluído' : (task.status === 'in-progress' ? 'Em andamento' : 'Pendente') }}
+                            </span>
+                          </div>
+                        </div>
+                      } @empty {
+                        <p class="text-sm text-gray-500 italic text-center py-4">Nenhuma tarefa para hoje.</p>
+                      }
+                    </div>
+                  </div>
+
+                  <!-- Overdue Tasks -->
+                  <div class="flex-1 p-6 bg-white h-[600px] overflow-y-auto">
+                    <h3 class="font-semibold text-red-600 text-lg mb-4 flex items-center gap-2">
+                      <mat-icon>warning</mat-icon> Tarefas Atrasadas
+                    </h3>
+                    @if (overdueTasks().length > 0) {
+                      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        @for (task of overdueTasks(); track task.id) {
+                          <div class="bg-red-50 p-4 rounded-xl border border-red-100">
+                            <div class="flex justify-between items-start mb-2">
+                              <h4 class="font-medium text-red-900">{{ task.title }}</h4>
+                              <span class="text-xs font-bold text-red-600 bg-red-100 px-2 py-1 rounded-md">{{ task.dueDate | date:'shortDate' }}</span>
+                            </div>
+                            <div class="flex items-center gap-2 mt-3 text-sm text-red-700">
+                              <mat-icon class="text-sm">person</mat-icon>
+                              {{ getAssignedUserName(task.assignedTo) || 'Sem atribuição' }}
+                            </div>
+                          </div>
+                        }
+                      </div>
+                    } @else {
+                      <div class="text-center py-12 bg-gray-50 rounded-2xl border border-dashed border-gray-300">
+                        <mat-icon class="text-4xl text-emerald-400 mb-2">sentiment_very_satisfied</mat-icon>
+                        <p class="text-gray-600 font-medium">Ótimo trabalho! Nenhuma tarefa atrasada.</p>
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-200 h-full min-h-[400px] flex flex-col items-center justify-center p-8 text-center">
+              <div class="w-16 h-16 bg-indigo-50 text-indigo-600 rounded-full flex items-center justify-center mb-4">
+                <mat-icon class="text-3xl">arrow_back</mat-icon>
+              </div>
+              <h3 class="text-xl font-medium text-gray-900 mb-2">Selecione um grupo</h3>
+              <p class="text-gray-500 max-w-sm">Escolha um grupo no menu lateral para ver as tarefas ou crie um novo grupo para começar.</p>
+            </div>
+          }
+        </div>
+      </div>
+    }
+  </main>
+
+  <!-- Members Modal -->
+  @if (showMembersModal()) {
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+      <div class="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh]">
+        <div class="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+          <h3 class="text-lg font-semibold text-gray-900">Membros do Grupo</h3>
+          <button (click)="showMembersModal.set(false)" class="text-gray-400 hover:text-gray-600 transition-colors rounded-full p-1 hover:bg-gray-200">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+        <ul class="divide-y divide-gray-50 overflow-y-auto p-2 flex-1">
+          @for (member of selectedGroup()?.memberDetails; track member.uid) {
+            <li class="p-3 flex items-center justify-between hover:bg-gray-50 rounded-lg transition-colors">
+              <div class="flex items-center gap-3">
+                @if (member.photoURL) {
+                  <img [src]="member.photoURL" alt="Avatar" class="w-10 h-10 rounded-full object-cover border border-gray-200" referrerpolicy="no-referrer">
+                } @else {
+                  <div class="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold text-lg">
+                    {{ member.name.charAt(0).toUpperCase() }}
+                  </div>
+                }
+                <div>
+                  <div class="flex items-center gap-2">
+                    <p class="text-sm font-medium text-gray-900">{{ member.name }}</p>
+                    @if (selectedGroup()?.admins?.includes(member.uid) || selectedGroup()?.createdBy === member.uid) {
+                      <span class="bg-indigo-100 text-indigo-800 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">Admin</span>
+                    }
+                  </div>
+                </div>
+              </div>
+              
+              @if (isAdmin() && member.uid !== taskService.user()?.uid && member.uid !== selectedGroup()?.createdBy) {
+                <div class="flex items-center gap-1">
+                  @if (!selectedGroup()?.admins?.includes(member.uid)) {
+                    <button (click)="promoteToAdmin(member.uid)" class="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors" title="Promover a Admin">
+                      <mat-icon class="text-sm">admin_panel_settings</mat-icon>
+                    </button>
+                  }
+                  <button (click)="removeMember(member.uid)" class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="Remover do Grupo">
+                    <mat-icon class="text-sm">person_remove</mat-icon>
+                  </button>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+  }
+
+  <!-- Profile Modal -->
+  @if (showProfileModal()) {
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+      <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden flex flex-col">
+        <div class="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+          <h3 class="text-lg font-semibold text-gray-900">Editar Perfil</h3>
+          <button (click)="showProfileModal.set(false)" class="text-gray-400 hover:text-gray-600 transition-colors rounded-full p-1 hover:bg-gray-200">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+        <div class="p-6 space-y-4">
+          <div>
+            <label for="profileNameInput" class="block text-sm font-medium text-gray-700 mb-1">Nome de Exibição</label>
+            <input id="profileNameInput" type="text" [ngModel]="profileName()" (ngModelChange)="profileName.set($event)" class="block w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500">
+          </div>
+          <div>
+            <label for="profileAvatarUrlInput" class="block text-sm font-medium text-gray-700 mb-1">URL do Avatar</label>
+            <input id="profileAvatarUrlInput" type="url" [ngModel]="profileAvatarUrl()" (ngModelChange)="profileAvatarUrl.set($event)" placeholder="https://exemplo.com/foto.jpg" class="block w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500">
+            <p class="mt-1 text-xs text-gray-500">Cole um link direto para uma imagem.</p>
+          </div>
+          <div class="pt-4 flex justify-end gap-2">
+            <button (click)="showProfileModal.set(false)" class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">Cancelar</button>
+            <button (click)="saveProfile()" class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700">Salvar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Delete Group Modal -->
+  @if (showDeleteGroupModal()) {
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+      <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden flex flex-col">
+        <div class="p-4 border-b border-gray-100 flex justify-between items-center bg-red-50">
+          <h3 class="text-lg font-semibold text-red-900 flex items-center gap-2">
+            <mat-icon>warning</mat-icon> Excluir Grupo
+          </h3>
+          <button (click)="showDeleteGroupModal.set(false)" class="text-red-400 hover:text-red-600 transition-colors rounded-full p-1 hover:bg-red-200">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+        <div class="p-6 space-y-4">
+          <p class="text-sm text-gray-700">
+            Tem certeza que deseja excluir o grupo <strong>{{ selectedGroup()?.name }}</strong>?
+          </p>
+          <p class="text-xs text-red-600 font-medium">
+            Esta ação é irreversível e todas as tarefas associadas a este grupo serão apagadas.
+          </p>
+          <div class="pt-4 flex justify-end gap-2">
+            <button (click)="showDeleteGroupModal.set(false)" class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">Cancelar</button>
+            <button (click)="deleteCurrentGroup()" class="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors flex items-center gap-2">
+              <mat-icon class="text-sm">delete_forever</mat-icon> Excluir
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+</div>

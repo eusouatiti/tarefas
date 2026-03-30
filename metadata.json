@@ -1,0 +1,5 @@
+{
+  "name": "Gerenciador de Tarefas em Grupo",
+  "description": "Aplicativo para gerenciar tarefas compartilhadas em grupos com atualizações em tempo real.",
+  "requestFramePermissions": []
+}
